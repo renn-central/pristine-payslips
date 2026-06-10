@@ -1,0 +1,1657 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pristine Payslips</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<!-- Firebase -->
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged }
+  from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+import { getFirestore, doc, setDoc, getDocs, collection, query, orderBy }
+  from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyDLIghzqAziwJJKHcpouQRmjRihK2lgQN8",
+  authDomain: "pristine-payslips.firebaseapp.com",
+  projectId: "pristine-payslips",
+  storageBucket: "pristine-payslips.firebasestorage.app",
+  messagingSenderId: "623802068288",
+  appId: "1:623802068288:web:646539e33b9af6302cdea5"
+};
+
+const fbApp  = initializeApp(firebaseConfig);
+const auth   = getAuth(fbApp);
+const db     = getFirestore(fbApp);
+
+// ── EXPOSE to global scope so non-module scripts can call them ─────────────────
+window._fb = { auth, db, signInWithEmailAndPassword, signOut, doc, setDoc, getDocs, collection, query, orderBy };
+
+onAuthStateChanged(auth, user => {
+  if (user) {
+    document.getElementById('loginScreen').style.display = 'none';
+    document.getElementById('appShell').style.display    = 'block';
+    if (typeof init === 'function') init();
+  } else {
+    document.getElementById('loginScreen').style.display = 'flex';
+    document.getElementById('appShell').style.display    = 'none';
+  }
+});
+</script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Segoe UI', Arial, sans-serif;
+    background: #eef0f5;
+    color: #1a1a2e;
+    min-height: 100vh;
+  }
+
+  /* ── LOGIN SCREEN ── */
+  #loginScreen {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    background: linear-gradient(135deg, #1a1a2e 0%, #16213e 60%, #0f3460 100%);
+  }
+  .login-card {
+    background: #fff;
+    border-radius: 18px;
+    padding: 44px 40px 40px;
+    width: 100%;
+    max-width: 380px;
+    box-shadow: 0 8px 40px rgba(0,0,0,.35);
+    text-align: center;
+  }
+  .login-logo {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 2.5px;
+    text-transform: uppercase;
+    color: #4ade80;
+    margin-bottom: 6px;
+  }
+  .login-brand {
+    font-size: 22px;
+    font-weight: 800;
+    color: #1a1a2e;
+    letter-spacing: -.3px;
+    margin-bottom: 4px;
+  }
+  .login-sub {
+    font-size: 12px;
+    color: #999;
+    margin-bottom: 32px;
+    letter-spacing: .3px;
+  }
+  .login-field {
+    margin-bottom: 14px;
+    text-align: left;
+  }
+  .login-field label {
+    display: block;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: #888;
+    margin-bottom: 5px;
+  }
+  .login-field input {
+    width: 100%;
+    border: 1.5px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-size: 14px;
+    color: #1a1a2e;
+    outline: none;
+    transition: border-color .15s;
+    background: #fafafa;
+  }
+  .login-field input:focus { border-color: #4ade80; background: #fff; }
+  .login-btn {
+    width: 100%;
+    background: #1a1a2e;
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    padding: 12px;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    margin-top: 8px;
+    transition: background .15s;
+    letter-spacing: .3px;
+  }
+  .login-btn:hover { background: #2d3a5a; }
+  .login-btn:disabled { opacity: .6; cursor: not-allowed; }
+  .login-error {
+    font-size: 12px;
+    color: #dc2626;
+    margin-top: 12px;
+    min-height: 18px;
+  }
+  .login-divider {
+    width: 40px; height: 3px;
+    background: #4ade80;
+    border-radius: 2px;
+    margin: 0 auto 28px;
+  }
+
+  /* ── TOP NAV / TABS ── */
+  .top-bar {
+    background: #1a1a2e;
+    padding: 0 20px;
+    display: flex;
+    align-items: stretch;
+    gap: 2px;
+    overflow-x: auto;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    scrollbar-width: thin;
+    scrollbar-color: #3a3a5c #1a1a2e;
+  }
+  .top-bar::-webkit-scrollbar { height: 4px; }
+  .top-bar::-webkit-scrollbar-thumb { background: #3a3a5c; border-radius: 2px; }
+
+  .tab-btn {
+    padding: 12px 14px;
+    background: none;
+    border: none;
+    color: #8888aa;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    border-bottom: 3px solid transparent;
+    transition: color .2s, border-color .2s;
+    letter-spacing: .3px;
+  }
+  .tab-btn:hover { color: #cccce0; }
+  .tab-btn.active { color: #fff; border-bottom-color: #4ade80; }
+
+  /* ── PANELS ── */
+  .panel { display: none; padding: 24px 20px; max-width: 620px; margin: 0 auto; }
+  .panel.active { display: block; }
+
+  /* ── PAYSLIP CARDS ── */
+  .card {
+    background: #fff;
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 16px;
+    box-shadow: 0 1px 4px rgba(0,0,0,.08);
+  }
+  .card-title {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1.2px;
+    color: #888;
+    text-transform: uppercase;
+    margin-bottom: 16px;
+  }
+
+  /* Summary card */
+  .summary-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+  .summary-item label {
+    display: block;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .8px;
+    text-transform: uppercase;
+    color: #999;
+    margin-bottom: 4px;
+  }
+  .summary-item .big-val {
+    font-size: 22px;
+    font-weight: 700;
+    color: #1a1a2e;
+  }
+  .summary-item .big-val.green { color: #16a34a; }
+  .summary-item .big-val.red { color: #dc2626; }
+  .summary-item .small-val {
+    font-size: 14px;
+    font-weight: 600;
+    color: #1a1a2e;
+  }
+
+  /* Input fields */
+  input[type="text"], input[type="number"] {
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    padding: 7px 10px;
+    font-size: 13px;
+    color: #1a1a2e;
+    width: 100%;
+    outline: none;
+    transition: border-color .15s;
+    background: #fafafa;
+  }
+  input[type="text"]:focus, input[type="number"]:focus {
+    border-color: #4ade80;
+    background: #fff;
+  }
+
+
+  .pay-period-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 18px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid #f0f0f5;
+  }
+  .pay-period-row label {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .7px;
+    color: #888;
+    white-space: nowrap;
+  }
+  .pay-period-row input {
+    flex: 1;
+    font-size: 13px;
+  }
+
+  /* Deductions */
+  .deductions-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 14px;
+  }
+
+  .fixed-ded-row {
+    display: grid;
+    grid-template-columns: 120px 1fr 120px;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 10px;
+  }
+  .fixed-ded-row .row-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: #444;
+  }
+
+  .add-btn {
+    background: #f0fdf4;
+    color: #16a34a;
+    border: 1px solid #bbf7d0;
+    border-radius: 6px;
+    padding: 6px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background .15s;
+  }
+  .add-btn:hover { background: #dcfce7; }
+
+  .extra-ded-row {
+    display: grid;
+    grid-template-columns: 1fr 120px 32px;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 8px;
+  }
+  .del-btn {
+    background: none;
+    border: none;
+    color: #ccc;
+    cursor: pointer;
+    font-size: 16px;
+    padding: 0;
+    line-height: 1;
+    transition: color .15s;
+  }
+  .del-btn:hover { color: #ef4444; }
+
+  .total-ded-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-top: 1px solid #f0f0f5;
+    padding-top: 12px;
+    margin-top: 12px;
+    font-weight: 700;
+    font-size: 14px;
+    color: #1a1a2e;
+  }
+  .total-ded-row .amount-red { color: #dc2626; }
+
+  /* Amount display */
+  .amount-display {
+    font-size: 13px;
+    font-weight: 600;
+    color: #dc2626;
+    text-align: right;
+  }
+
+  /* Image slot */
+  .img-slot {
+    border: 2px dashed #e2e8f0;
+    border-radius: 10px;
+    min-height: 200px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: border-color .2s, background .2s;
+    overflow: hidden;
+    position: relative;
+  }
+  .img-slot:hover { border-color: #4ade80; background: #f0fdf4; }
+  .img-slot input[type="file"] {
+    position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+  }
+  .img-slot .placeholder {
+    text-align: center;
+    color: #bbb;
+    pointer-events: none;
+  }
+  .img-slot .placeholder svg { margin-bottom: 8px; }
+  .img-slot .placeholder p { font-size: 13px; font-weight: 500; }
+  .img-slot .placeholder small { font-size: 11px; color: #ccc; }
+  .img-slot img {
+    width: 100%;
+    height: auto;
+    display: block;
+    border-radius: 8px;
+  }
+  .img-clear {
+    position: absolute;
+    top: 8px; right: 8px;
+    background: rgba(0,0,0,.5);
+    color: #fff;
+    border: none;
+    border-radius: 50%;
+    width: 26px; height: 26px;
+    cursor: pointer;
+    font-size: 14px;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 2;
+  }
+  .img-slot.has-img .img-clear { display: flex; }
+  .img-slot.has-img .placeholder { display: none; }
+  .img-slot.has-img input[type="file"] { pointer-events: none; }
+
+  /* ── PAYROLL SUMMARY PANEL ── */
+  .summary-panel { max-width: 1100px; }
+
+  .ps-period-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 20px;
+  }
+  .ps-period-row label {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .7px;
+    text-transform: uppercase;
+    color: #888;
+    white-space: nowrap;
+  }
+  .ps-period-row input {
+    max-width: 260px;
+    font-size: 13px;
+  }
+
+  .ps-card {
+    background: #fff;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 1px 4px rgba(0,0,0,.1);
+  }
+
+  .ps-title {
+    background: #1a1a2e;
+    color: #fff;
+    text-align: center;
+    padding: 14px;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+  }
+
+  .ps-table-wrap { overflow-x: auto; }
+  table.ps-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+  }
+  .ps-table th {
+    background: #2d4a8a;
+    color: #fff;
+    padding: 8px 10px;
+    text-align: center;
+    font-weight: 700;
+    font-size: 11px;
+    letter-spacing: .4px;
+    white-space: nowrap;
+  }
+  .ps-table th.att-head { background: #3a5fa0; }
+  .ps-table th.ded-head { background: #7a6a1a; }
+  .ps-table th.sum-head { background: #2d6a2d; }
+  .ps-table th.emp-head { background: #2d4a8a; }
+
+  .ps-table td {
+    padding: 7px 10px;
+    border-bottom: 1px solid #f0f0f5;
+    text-align: center;
+    white-space: nowrap;
+  }
+  .ps-table td.left { text-align: left; }
+  .ps-table td.num { font-weight: 600; }
+  .ps-table td.red { color: #dc2626; font-weight: 600; }
+  .ps-table td.green { color: #16a34a; font-weight: 700; }
+
+  .ps-table tr.group-header td {
+    background: #e8edf8;
+    font-weight: 700;
+    font-size: 11px;
+    letter-spacing: .8px;
+    text-transform: uppercase;
+    color: #2d4a8a;
+    padding: 6px 10px;
+  }
+  .ps-table tr.subtotal-row td {
+    background: #f0f4ff;
+    font-weight: 700;
+    font-size: 11px;
+    color: #2d4a8a;
+  }
+  .ps-table tr.grand-total-row td {
+    background: #1a1a2e;
+    color: #fff;
+    font-weight: 700;
+    font-size: 13px;
+  }
+  .ps-table tr:hover td { background: #fafbff; }
+  .ps-table tr.subtotal-row:hover td { background: #e8ecf8; }
+  .ps-table tr.grand-total-row:hover td { background: #1a1a2e; }
+
+  .refresh-btn {
+    margin: 16px 0 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: #2d4a8a;
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    padding: 9px 18px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background .15s;
+  }
+  .refresh-btn:hover { background: #1e3670; }
+
+  /* Employee name header in payslip */
+  .emp-header {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    margin-bottom: 18px;
+  }
+  .emp-name {
+    font-size: 22px;
+    font-weight: 800;
+    color: #1a1a2e;
+    letter-spacing: -.3px;
+  }
+  .emp-role {
+    font-size: 11px;
+    font-weight: 600;
+    color: #fff;
+    background: #2d4a8a;
+    border-radius: 4px;
+    padding: 2px 8px;
+    text-transform: uppercase;
+    letter-spacing: .5px;
+  }
+
+  /* Editable summary value — display text + invisible input overlay */
+  .val-edit-wrap {
+    position: relative;
+    display: inline-block;
+    width: 100%;
+    cursor: text;
+  }
+  .val-edit-wrap .val-display {
+    font-size: 22px;
+    font-weight: 700;
+    color: #1a1a2e;
+    display: block;
+    line-height: 1.2;
+    pointer-events: none;
+    white-space: nowrap;
+  }
+  .val-edit-wrap .val-display.small { font-size: 14px; font-weight: 600; }
+  .val-edit-wrap input.val-input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: text;
+    border: none;
+    background: none;
+    padding: 0;
+    margin: 0;
+    font-size: inherit;
+    z-index: 1;
+  }
+  /* Show a subtle underline only on hover/focus */
+  .val-edit-wrap:hover .val-display,
+  .val-edit-wrap:focus-within .val-display {
+    border-bottom: 2px solid #4ade80;
+  }
+  .val-edit-wrap input.val-input::-webkit-inner-spin-button,
+  .val-edit-wrap input.val-input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  .val-edit-wrap input.val-input[type=number] { -moz-appearance: textfield; }
+
+  @media (max-width: 500px) {
+    .panel { padding: 16px 12px; }
+    .fixed-ded-row { grid-template-columns: 90px 1fr 90px; }
+  }
+
+  /* Save as image button on payslip */
+  .save-img-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: #1a1a2e; color: #fff; border: none; border-radius: 8px;
+    padding: 9px 16px; font-size: 12px; font-weight: 600; cursor: pointer;
+    transition: background .15s; margin-bottom: 16px;
+  }
+  .save-img-btn:hover { background: #2d3a5a; }
+  .save-img-btn:disabled { opacity:.5; cursor:not-allowed; }
+
+  /* Summary action row */
+  .summary-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+  .save-summary-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: #16a34a; color: #fff; border: none; border-radius: 8px;
+    padding: 9px 18px; font-size: 13px; font-weight: 600; cursor: pointer;
+    transition: background .15s;
+  }
+  .save-summary-btn:hover { background: #15803d; }
+  .export-summary-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: #7a6a1a; color: #fff; border: none; border-radius: 8px;
+    padding: 9px 18px; font-size: 13px; font-weight: 600; cursor: pointer;
+    transition: background .15s;
+  }
+  .export-summary-btn:hover { background: #5a4e12; }
+
+  /* History panel */
+  .history-panel { max-width: 1100px; }
+  .history-empty { text-align:center; color:#aaa; padding:60px 20px; font-size:14px; }
+  .history-entry {
+    background: #fff; border-radius: 12px; margin-bottom: 20px;
+    box-shadow: 0 1px 4px rgba(0,0,0,.08); overflow: hidden;
+  }
+  .history-entry-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 18px; background: #f8f9ff; border-bottom: 1px solid #eef0f8;
+    cursor: pointer; user-select: none;
+  }
+  .history-entry-header:hover { background: #f0f3ff; }
+  .history-entry-title { font-size: 14px; font-weight: 700; color: #1a1a2e; }
+  .history-entry-meta { font-size: 11px; color: #999; margin-top: 2px; }
+  .history-entry-actions { display: flex; gap: 8px; align-items: center; }
+  .hist-export-btn {
+    background: #7a6a1a; color: #fff; border: none; border-radius: 6px;
+    padding: 5px 12px; font-size: 11px; font-weight: 600; cursor: pointer;
+  }
+  .hist-export-btn:hover { background: #5a4e12; }
+  .hist-delete-btn {
+    background: none; border: 1px solid #fca5a5; color: #ef4444;
+    border-radius: 6px; padding: 5px 10px; font-size: 11px; font-weight: 600; cursor: pointer;
+  }
+  .hist-delete-btn:hover { background: #fef2f2; }
+  .hist-chevron { font-size:14px; color:#aaa; transition:transform .2s; margin-left:8px; }
+  .history-entry.open .hist-chevron { transform: rotate(180deg); }
+  .history-entry-body { display: none; }
+  .history-entry.open .history-entry-body { display: block; }
+
+  /* Toast */
+  #toast {
+    position: fixed; bottom: 24px; left: 50%;
+    transform: translateX(-50%) translateY(20px);
+    background: #1a1a2e; color: #fff; padding: 10px 22px;
+    border-radius: 20px; font-size: 13px; font-weight: 600;
+    opacity: 0; pointer-events: none; transition: opacity .3s, transform .3s;
+    z-index: 9999; white-space: nowrap;
+  }
+  #toast.show { opacity:1; transform: translateX(-50%) translateY(0); }
+
+  /* ── SAVE TO DB BUTTON ── */
+  .save-db-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: #0f3460; color: #fff; border: none; border-radius: 8px;
+    padding: 9px 16px; font-size: 12px; font-weight: 600; cursor: pointer;
+    transition: background .15s; margin-bottom: 16px; margin-left: 8px;
+  }
+  .save-db-btn:hover { background: #16213e; }
+  .save-db-btn:disabled { opacity: .5; cursor: not-allowed; }
+
+  /* ── LOGOUT BUTTON ── */
+  .logout-btn {
+    padding: 8px 14px;
+    background: none;
+    border: 1px solid #3a3a5c;
+    color: #8888aa;
+    cursor: pointer;
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+    border-radius: 6px;
+    margin: auto 0 auto auto;
+    transition: color .2s, border-color .2s;
+    flex-shrink: 0;
+  }
+  .logout-btn:hover { color: #fff; border-color: #8888aa; }
+
+  /* ── LOAD PERIOD MODAL ── */
+  #loadModal {
+    display: none;
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,.55);
+    z-index: 1000;
+    align-items: center;
+    justify-content: center;
+  }
+  #loadModal.open { display: flex; }
+  .load-modal-card {
+    background: #fff;
+    border-radius: 14px;
+    padding: 28px 28px 24px;
+    width: 100%;
+    max-width: 420px;
+    box-shadow: 0 8px 40px rgba(0,0,0,.25);
+  }
+  .load-modal-title {
+    font-size: 14px;
+    font-weight: 800;
+    color: #1a1a2e;
+    margin-bottom: 4px;
+    letter-spacing: -.2px;
+  }
+  .load-modal-sub {
+    font-size: 11px;
+    color: #999;
+    margin-bottom: 18px;
+  }
+  .period-list { max-height: 280px; overflow-y: auto; }
+  .period-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1.5px solid #e2e8f0;
+    margin-bottom: 8px;
+    cursor: pointer;
+    transition: border-color .15s, background .15s;
+  }
+  .period-item:hover { border-color: #4ade80; background: #f0fdf4; }
+  .period-item-name { font-size: 13px; font-weight: 700; color: #1a1a2e; }
+  .period-item-meta { font-size: 10px; color: #999; margin-top: 2px; }
+  .period-item-load {
+    background: #1a1a2e; color: #fff; border: none; border-radius: 6px;
+    padding: 5px 12px; font-size: 11px; font-weight: 600; cursor: pointer;
+    flex-shrink: 0;
+  }
+  .period-item-load:hover { background: #2d3a5a; }
+  .load-modal-close {
+    width: 100%; margin-top: 14px;
+    background: none; border: 1.5px solid #e2e8f0; border-radius: 8px;
+    padding: 9px; font-size: 12px; font-weight: 600; color: #888; cursor: pointer;
+  }
+  .load-modal-close:hover { border-color: #ccc; color: #444; }
+  .period-empty { text-align:center; color:#bbb; padding:30px 0; font-size:13px; }
+</style>
+</head>
+<body>
+
+<!-- LOGIN SCREEN -->
+<div id="loginScreen" style="display:none">
+  <div class="login-card">
+    <div class="login-logo">Pristine Press &amp; Media</div>
+    <div class="login-brand">Payslip Portal</div>
+    <div class="login-divider"></div>
+    <div class="login-sub">Sign in to access payroll data</div>
+    <div class="login-field">
+      <label>Email</label>
+      <input type="email" id="loginEmail" placeholder="karen@pristinepressandmedia.com" autocomplete="username">
+    </div>
+    <div class="login-field">
+      <label>Password</label>
+      <input type="password" id="loginPassword" placeholder="••••••••" autocomplete="current-password">
+    </div>
+    <button class="login-btn" id="loginBtn" onclick="doLogin()">Sign In</button>
+    <div class="login-error" id="loginError"></div>
+  </div>
+</div>
+
+<!-- APP SHELL (hidden until authenticated) -->
+<div id="appShell" style="display:none">
+  <!-- TAB BAR -->
+  <div class="top-bar" id="tabBar"></div>
+  <!-- PANELS injected by JS -->
+  <div id="app"></div>
+</div>
+
+<!-- LOAD PERIOD MODAL -->
+<div id="loadModal">
+  <div class="load-modal-card">
+    <div class="load-modal-title">📂 Load Saved Period</div>
+    <div class="load-modal-sub">Select a pay period to restore into the payslips.</div>
+    <div class="period-list" id="periodList"></div>
+    <button class="load-modal-close" onclick="closeLoadModal()">Cancel</button>
+  </div>
+</div>
+
+<!-- Toast -->
+<div id="toast"></div>
+
+<script>
+// ── AUTH ──────────────────────────────────────────────────────────────────────
+async function doLogin() {
+  const email = document.getElementById('loginEmail').value.trim();
+  const pwd   = document.getElementById('loginPassword').value;
+  const btn   = document.getElementById('loginBtn');
+  const errEl = document.getElementById('loginError');
+  errEl.textContent = '';
+  btn.disabled = true;
+  btn.textContent = 'Signing in…';
+  try {
+    const { auth, signInWithEmailAndPassword } = window._fb;
+    await signInWithEmailAndPassword(auth, email, pwd);
+  } catch(e) {
+    errEl.textContent = 'Invalid email or password. Please try again.';
+    btn.disabled = false;
+    btn.textContent = 'Sign In';
+  }
+}
+
+// Allow Enter key on password field
+document.addEventListener('DOMContentLoaded', () => {
+  const pwField = document.getElementById('loginPassword');
+  if (pwField) pwField.addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+  const emField = document.getElementById('loginEmail');
+  if (emField) emField.addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+});
+
+async function doLogout() {
+  const { auth, signOut } = window._fb;
+  await signOut(auth);
+}
+
+// ── FIRESTORE SAVE / LOAD ─────────────────────────────────────────────────────
+async function saveEmployeeToDb(id, btnEl) {
+  const { db, doc, setDoc } = window._fb;
+  const s = state[id];
+  // Determine the pay period key — fall back to a timestamp if blank
+  const period = (s.payPeriod || summaryPayPeriod || '').trim() || ('unsaved_' + Date.now());
+
+  const payload = {
+    employeeId:  id,
+    payPeriod:   s.payPeriod,
+    gross:       s.gross,
+    daysWorked:  s.daysWorked,
+    lateDetail:  s.lateDetail,
+    lateAmt:     s.lateAmt,
+    utDetail:    s.utDetail,
+    utAmt:       s.utAmt,
+    upDetail:    s.upDetail,
+    upAmt:       s.upAmt,
+    extras:      s.extras,
+    savedAt:     new Date().toISOString(),
+  };
+
+  const periodKey = period.replace(/[\/\\. ]/g, '_').replace(/[^a-zA-Z0-9_\-–—]/g, '').slice(0, 80);
+  const docPath   = `payroll/${periodKey}/employees/${id}`;
+
+  btnEl.disabled = true;
+  btnEl.textContent = '⏳ Saving…';
+  try {
+    await setDoc(doc(db, docPath), payload, { merge: true });
+    showToast(`✅ Saved ${EMPLOYEES.find(e=>e.id===id)?.name} to database`);
+  } catch(e) {
+    showToast('❌ Save failed: ' + e.message);
+    console.error(e);
+  } finally {
+    btnEl.disabled = false;
+    btnEl.textContent = '☁ Save to Database';
+  }
+}
+
+// ── LOAD PERIOD MODAL ─────────────────────────────────────────────────────────
+async function openLoadModal() {
+  const { db, getDocs, collection, query, orderBy } = window._fb;
+  const modal = document.getElementById('loadModal');
+  const list  = document.getElementById('periodList');
+  modal.classList.add('open');
+  list.innerHTML = '<div class="period-empty">Loading…</div>';
+
+  try {
+    const snapshot = await getDocs(collection(db, 'payroll'));
+    if (snapshot.empty) {
+      list.innerHTML = '<div class="period-empty">No saved periods found.</div>';
+      return;
+    }
+    // Fetch metadata per period by getting the first employee doc for its savedAt
+    const periods = [];
+    for (const periodDoc of snapshot.docs) {
+      const empSnap = await getDocs(collection(db, `payroll/${periodDoc.id}/employees`));
+      let savedAt = '';
+      let periodName = '';
+      empSnap.forEach(d => {
+        const data = d.data();
+        if (!periodName) periodName = data.payPeriod || periodDoc.id;
+        if (!savedAt || data.savedAt > savedAt) savedAt = data.savedAt;
+      });
+      periods.push({ key: periodDoc.id, name: periodName || periodDoc.id, savedAt, empSnap });
+    }
+    // Sort newest first
+    periods.sort((a,b) => b.savedAt.localeCompare(a.savedAt));
+
+    list.innerHTML = periods.map(p => `
+      <div class="period-item">
+        <div>
+          <div class="period-item-name">📋 ${p.name}</div>
+          <div class="period-item-meta">Saved ${p.savedAt ? new Date(p.savedAt).toLocaleString('en-PH',{dateStyle:'medium',timeStyle:'short'}) : '—'}</div>
+        </div>
+        <button class="period-item-load" onclick="loadPeriod('${p.key}')">Load</button>
+      </div>
+    `).join('');
+
+    // Cache for fast loading
+    window._periodCache = {};
+    periods.forEach(p => {
+      window._periodCache[p.key] = p.empSnap;
+    });
+
+  } catch(e) {
+    list.innerHTML = '<div class="period-empty">⚠️ Error loading data.</div>';
+    console.error(e);
+  }
+}
+
+async function loadPeriod(periodKey) {
+  const { db, getDocs, collection } = window._fb;
+  try {
+    let empSnap = window._periodCache?.[periodKey];
+    if (!empSnap) {
+      empSnap = await getDocs(collection(db, `payroll/${periodKey}/employees`));
+    }
+    let loadedCount = 0;
+    empSnap.forEach(d => {
+      const data = d.data();
+      const id   = data.employeeId;
+      if (!state[id]) return;
+      state[id].payPeriod  = data.payPeriod  || '';
+      state[id].gross      = data.gross      || '';
+      state[id].daysWorked = data.daysWorked || '';
+      state[id].lateDetail = data.lateDetail || '';
+      state[id].lateAmt    = data.lateAmt    || '';
+      state[id].utDetail   = data.utDetail   || '';
+      state[id].utAmt      = data.utAmt      || '';
+      state[id].upDetail   = data.upDetail   || '';
+      state[id].upAmt      = data.upAmt      || '';
+      state[id].extras     = Array.isArray(data.extras) ? data.extras : [];
+      loadedCount++;
+    });
+    // Re-render all panels
+    EMPLOYEES.forEach(emp => {
+      const panel = document.getElementById('panel-' + emp.id);
+      if (panel) panel.innerHTML = renderPayslip(emp);
+    });
+    renderSummaryTable();
+    closeLoadModal();
+    showToast(`✅ Loaded ${loadedCount} employees from database`);
+  } catch(e) {
+    showToast('❌ Load failed: ' + e.message);
+    console.error(e);
+  }
+}
+
+function closeLoadModal() {
+  document.getElementById('loadModal').classList.remove('open');
+}
+
+// ── DATA ──────────────────────────────────────────────────────────────────────
+const EMPLOYEES = [
+  { id: 'aisiah',   name: 'Aisiah Vance',    role: 'Supervisor' },
+  { id: 'lauren',   name: 'Lauren Reed',     role: 'Supervisor' },
+  { id: 'karen',    name: 'Karen',           role: 'Productions Team' },
+  { id: 'pat',      name: 'Pat Crespo',      role: 'Productions Team' },
+  { id: 'kean',     name: 'Kean',            role: 'Productions Team' },
+  { id: 'kris',     name: 'Kris Johnson',    role: 'Agent' },
+  { id: 'kim',      name: 'Kim Anderson',    role: 'Agent' },
+  { id: 'margaret', name: 'Margaret Bogan',  role: 'Agent' },
+  { id: 'shey',     name: 'Shey Morgan',     role: 'Agent' },
+  { id: 'anita',    name: 'Anita Watson',    role: 'Agent' },
+  { id: 'ivy',      name: 'Ivy Taylor',      role: 'Agent' },
+  { id: 'emma',     name: 'Emma Green',      role: 'Agent' },
+  { id: 'kheyla',   name: 'Kheyla Jones',    role: 'Agent' },
+  { id: 'amy',      name: 'Amy Jones',       role: 'Agent' },
+];
+
+// Per-employee state
+const state = {};
+EMPLOYEES.forEach(e => {
+  state[e.id] = {
+    payPeriod: '',
+    gross: '',
+    daysWorked: '',
+    lateDetail: '', lateAmt: '',
+    utDetail: '',   utAmt: '',
+    upDetail: '',   upAmt: '',
+    extras: [],  // [{desc, amt}]
+    imgDataUrl: null,
+  };
+});
+
+let summaryPayPeriod = '';
+let payrollHistory = []; // [{id, period, savedAt, tableHTML}]
+
+// ── TOAST ─────────────────────────────────────────────────────────────────────
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2800);
+}
+
+// ── HELPERS ───────────────────────────────────────────────────────────────────
+function fmt(n) {
+  if (n === '' || n === null || n === undefined || isNaN(n)) return '—';
+  return '₱' + Number(n).toLocaleString('en-PH', {minimumFractionDigits:2, maximumFractionDigits:2});
+}
+
+function calcTotalDed(id) {
+  const s = state[id];
+  const late = parseFloat(s.lateAmt) || 0;
+  const ut   = parseFloat(s.utAmt)   || 0;
+  const up   = parseFloat(s.upAmt)   || 0;
+  const ext  = s.extras.reduce((a,x) => a + (parseFloat(x.amt)||0), 0);
+  return late + ut + up + ext;
+}
+
+function calcNetPay(id) {
+  const g = parseFloat(state[id].gross) || 0;
+  return g - calcTotalDed(id);
+}
+
+// ── TABS & PANELS ─────────────────────────────────────────────────────────────
+function buildTabs() {
+  const bar = document.getElementById('tabBar');
+  bar.innerHTML = '';
+  EMPLOYEES.forEach((e,i) => {
+    const btn = document.createElement('button');
+    btn.className = 'tab-btn' + (i===0?' active':'');
+    btn.textContent = e.name.split(' ')[0];
+    btn.title = e.name;
+    btn.dataset.tab = e.id;
+    btn.onclick = () => switchTab(e.id);
+    bar.appendChild(btn);
+  });
+  // Summary tab
+  const sumBtn = document.createElement('button');
+  sumBtn.className = 'tab-btn';
+  sumBtn.textContent = 'Summary';
+  sumBtn.dataset.tab = 'summary';
+  sumBtn.onclick = () => switchTab('summary');
+  bar.appendChild(sumBtn);
+  // History tab
+  const histBtn = document.createElement('button');
+  histBtn.className = 'tab-btn';
+  histBtn.textContent = '🕐 History';
+  histBtn.dataset.tab = 'history';
+  histBtn.onclick = () => { switchTab('history'); renderHistoryPanel(); };
+  bar.appendChild(histBtn);
+  // Load Period button
+  const loadBtn = document.createElement('button');
+  loadBtn.className = 'tab-btn';
+  loadBtn.textContent = '📂 Load';
+  loadBtn.title = 'Load a saved pay period from the database';
+  loadBtn.onclick = () => openLoadModal();
+  bar.appendChild(loadBtn);
+  // Logout button
+  const logoutBtn = document.createElement('button');
+  logoutBtn.className = 'logout-btn';
+  logoutBtn.textContent = 'Sign Out';
+  logoutBtn.onclick = () => doLogout();
+  bar.appendChild(logoutBtn);
+}
+
+function switchTab(id) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab===id));
+  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id==='panel-'+id));
+}
+
+// ── PAYSLIP PANEL ─────────────────────────────────────────────────────────────
+function buildPayslipPanel(emp) {
+  const div = document.createElement('div');
+  div.className = 'panel' + (EMPLOYEES[0].id===emp.id?' active':'');
+  div.id = 'panel-' + emp.id;
+  div.innerHTML = renderPayslip(emp);
+  return div;
+}
+
+function renderPayslip(emp) {
+  const id = emp.id;
+  return `
+  <!-- Employee Header -->
+  <div class="emp-header">
+    <span class="emp-name">${emp.name}</span>
+    <span class="emp-role">${emp.role}</span>
+  </div>
+  <button class="save-img-btn" onclick="savePayslipAsImage('${id}','${emp.name}')">
+    ⬇ Save Payslip as Image
+  </button>
+  <button class="save-db-btn" onclick="saveEmployeeToDb('${id}', this)">
+    ☁ Save to Database
+  </button>
+
+  <!-- Pay Period + Summary Card -->
+  <div class="card">
+    <div class="pay-period-row">
+      <label>Pay Period</label>
+      <input type="text" placeholder="e.g. May 21 – Jun 5, 2026 · Payday Jun 15, 2026"
+        id="${id}_payPeriod" value="${state[id].payPeriod}"
+        oninput="state['${id}'].payPeriod=this.value">
+    </div>
+    <div class="summary-grid" id="${id}_summaryGrid">
+      ${summaryGridHTML(id)}
+    </div>
+  </div>
+
+  <!-- Deductions Breakdown -->
+  <div class="card">
+    <div class="deductions-header">
+      <div class="card-title" style="margin-bottom:0">Deduction Breakdown</div>
+      <button class="add-btn" onclick="addExtra('${id}')">+ Add deduction</button>
+    </div>
+
+    <!-- Fixed rows -->
+    <div class="fixed-ded-row">
+      <span class="row-label">Late</span>
+      <input type="text" placeholder="details (e.g. 8 min @ ₱1.70/min)" id="${id}_lateDetail"
+        value="${state[id].lateDetail}"
+        oninput="state['${id}'].lateDetail=this.value">
+      <input type="number" placeholder="0.00" id="${id}_lateAmt" value="${state[id].lateAmt}"
+        oninput="state['${id}'].lateAmt=this.value; refreshAll('${id}')">
+    </div>
+
+    <div class="fixed-ded-row">
+      <span class="row-label">Undertime</span>
+      <input type="text" placeholder="details (e.g. 0 min @ ₱1.70/min)" id="${id}_utDetail"
+        value="${state[id].utDetail}"
+        oninput="state['${id}'].utDetail=this.value">
+      <input type="number" placeholder="0.00" id="${id}_utAmt" value="${state[id].utAmt}"
+        oninput="state['${id}'].utAmt=this.value; refreshAll('${id}')">
+    </div>
+
+    <div class="fixed-ded-row">
+      <span class="row-label">Unpaid Days</span>
+      <input type="text" placeholder="details (e.g. 2 days unpaid)" id="${id}_upDetail"
+        value="${state[id].upDetail}"
+        oninput="state['${id}'].upDetail=this.value">
+      <input type="number" placeholder="0.00" id="${id}_upAmt" value="${state[id].upAmt}"
+        oninput="state['${id}'].upAmt=this.value; refreshAll('${id}')">
+    </div>
+
+    <!-- Extra deductions -->
+    <div id="${id}_extras">
+      ${extrasHTML(id)}
+    </div>
+
+    <div class="total-ded-row">
+      <span>Total deductions</span>
+      <span class="amount-red" id="${id}_totalDed">${calcTotalDed(id)>0?'-'+fmt(calcTotalDed(id)):'—'}</span>
+    </div>
+  </div>
+
+  <!-- Daily Breakdown / Log Image -->
+  <div class="card">
+    <div class="card-title">Daily Breakdown — Agent Log</div>
+    <div class="img-slot${state[id].imgDataUrl?' has-img':''}" id="${id}_imgSlot">
+      <input type="file" accept="image/*" onchange="handleImgUpload(event,'${id}')">
+      ${state[id].imgDataUrl
+        ? `<img src="${state[id].imgDataUrl}" id="${id}_img"><button class="img-clear" onclick="clearImg('${id}',event)">✕</button>`
+        : `<div class="placeholder">
+            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#ccc" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+            <p>Click to upload log screenshot</p>
+            <small>PNG, JPG — long images supported</small>
+          </div>`
+      }
+    </div>
+  </div>
+  `;
+}
+
+function summaryGridHTML(id) {
+  const gross = parseFloat(state[id].gross)||0;
+  const net = calcNetPay(id);
+  const days = state[id].daysWorked;
+  const totalDed = calcTotalDed(id);
+  const grossDisplay = state[id].gross !== '' ? fmt(gross) : '₱0.00';
+  const daysDisplay  = days !== '' ? days : '—';
+  return `
+    <div class="summary-item">
+      <label>Gross (½ month)</label>
+      <div class="val-edit-wrap" title="Click to edit">
+        <span class="val-display" id="${id}_grossDisp">${grossDisplay}</span>
+        <input type="number" class="val-input" id="${id}_gross" value="${state[id].gross}"
+          oninput="state['${id}'].gross=this.value; updateGrossDisp('${id}'); refreshAll('${id}')">
+      </div>
+    </div>
+    <div class="summary-item">
+      <label>Net Pay</label>
+      <div class="big-val green" id="${id}_netPay">${fmt(net)}</div>
+    </div>
+    <div class="summary-item">
+      <label>Days Worked</label>
+      <div class="val-edit-wrap" title="Click to edit">
+        <span class="val-display small" id="${id}_daysDisp">${daysDisplay}</span>
+        <input type="number" class="val-input" id="${id}_days" value="${state[id].daysWorked}"
+          oninput="state['${id}'].daysWorked=this.value; updateDaysDisp('${id}'); refreshAll('${id}')">
+      </div>
+    </div>
+    <div class="summary-item">
+      <label>Total Deductions</label>
+      <div class="small-val red" id="${id}_totalDedDisp">${totalDed>0?'-'+fmt(totalDed):'—'}</div>
+    </div>
+  `;
+}
+
+function extrasHTML(id) {
+  return state[id].extras.map((x,i) => `
+    <div class="extra-ded-row" id="${id}_extra_${i}">
+      <input type="text" placeholder="Deduction description (e.g. HMO Premium)" value="${x.desc}"
+        oninput="state['${id}'].extras[${i}].desc=this.value">
+      <input type="number" placeholder="0.00" value="${x.amt}"
+        oninput="state['${id}'].extras[${i}].amt=this.value; refreshAll('${id}')">
+      <button class="del-btn" onclick="removeExtra('${id}',${i})" title="Remove">✕</button>
+    </div>
+  `).join('');
+}
+
+function refreshSummaryCard(id) {
+  // Only called on first render — after that use refreshAll for targeted updates
+  const el = document.getElementById(id+'_summaryGrid');
+  if (el) el.innerHTML = summaryGridHTML(id);
+}
+
+function refreshAll(id) {
+  const net = calcNetPay(id);
+  const totalDed = calcTotalDed(id);
+  const netEl = document.getElementById(id+'_netPay');
+  if (netEl) netEl.textContent = fmt(net);
+  const dedEl = document.getElementById(id+'_totalDedDisp');
+  if (dedEl) dedEl.textContent = totalDed>0?'-'+fmt(totalDed):'—';
+  const oldDedEl = document.getElementById(id+'_totalDed');
+  if (oldDedEl) oldDedEl.textContent = totalDed>0?'-'+fmt(totalDed):'—';
+}
+
+function updateGrossDisp(id) {
+  const el = document.getElementById(id+'_grossDisp');
+  if (!el) return;
+  const v = parseFloat(state[id].gross);
+  el.textContent = isNaN(v) ? '₱0.00' : fmt(v);
+}
+
+function updateDaysDisp(id) {
+  const el = document.getElementById(id+'_daysDisp');
+  if (!el) return;
+  el.textContent = state[id].daysWorked !== '' ? state[id].daysWorked : '—';
+}
+
+function addExtra(id) {
+  state[id].extras.push({desc:'',amt:''});
+  document.getElementById(id+'_extras').innerHTML = extrasHTML(id);
+  refreshAll(id);
+}
+
+function removeExtra(id, i) {
+  state[id].extras.splice(i,1);
+  document.getElementById(id+'_extras').innerHTML = extrasHTML(id);
+  refreshAll(id);
+}
+
+function handleImgUpload(event, id) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    state[id].imgDataUrl = e.target.result;
+    const slot = document.getElementById(id+'_imgSlot');
+    slot.classList.add('has-img');
+    slot.innerHTML = `
+      <input type="file" accept="image/*" style="pointer-events:none;opacity:0;position:absolute;inset:0;">
+      <img src="${e.target.result}" id="${id}_img">
+      <button class="img-clear" onclick="clearImg('${id}',event)">✕</button>
+    `;
+  };
+  reader.readAsDataURL(file);
+}
+
+function clearImg(id, event) {
+  event.stopPropagation();
+  state[id].imgDataUrl = null;
+  const slot = document.getElementById(id+'_imgSlot');
+  slot.classList.remove('has-img');
+  slot.innerHTML = `
+    <input type="file" accept="image/*" onchange="handleImgUpload(event,'${id}')">
+    <div class="placeholder">
+      <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#ccc" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+      <p>Click to upload log screenshot</p>
+      <small>PNG, JPG — long images supported</small>
+    </div>
+  `;
+}
+
+// ── PAYROLL SUMMARY PANEL ─────────────────────────────────────────────────────
+function buildSummaryPanel() {
+  const div = document.createElement('div');
+  div.className = 'panel summary-panel';
+  div.id = 'panel-summary';
+  div.innerHTML = `
+    <div class="ps-period-row">
+      <label>Pay Period</label>
+      <input type="text" placeholder="e.g. May 6 – 20, 2026" id="summaryPayPeriod"
+        value="${summaryPayPeriod}"
+        oninput="summaryPayPeriod=this.value; renderSummaryTable()">
+    </div>
+    <div class="summary-actions">
+      <button class="refresh-btn" onclick="renderSummaryTable()">↻ Refresh from Payslips</button>
+      <button class="save-summary-btn" onclick="saveSummaryToHistory()">💾 Save to History</button>
+      <button class="export-summary-btn" onclick="exportSummaryAsImage()">⬇ Export as Image</button>
+    </div>
+    <div id="summaryTableWrap" style="margin-top:16px;"></div>
+  `;
+  return div;
+}
+
+function renderSummaryTable() {
+  const wrap = document.getElementById('summaryTableWrap');
+  if (!wrap) return;
+
+  const period = document.getElementById('summaryPayPeriod')?.value || summaryPayPeriod || '—';
+
+  const groups = [
+    { label: 'Supervisors',      ids: ['aisiah','lauren'] },
+    { label: 'Productions Team', ids: ['karen','pat','kean'] },
+    { label: 'Agents',           ids: ['kris','kim','margaret','shey','anita','ivy','emma','kheyla','amy'] },
+  ];
+
+  // colspan: # + Employee + Days + 3 ded + 3 sum = 9 total data cols, but # and Employee are always there
+  // Layout: # | Employee | Days Worked | Late+UT | Unpaid Days | Custom Ded. | Gross Pay | Total Ded. | Net Pay
+  const TOTAL_COLS = 9;
+
+  let grandGross = 0, grandDed = 0, grandNet = 0;
+  const empById = {};
+  EMPLOYEES.forEach(e => empById[e.id] = e);
+
+  let tbody = '';
+
+  groups.forEach(g => {
+    tbody += `<tr class="group-header"><td colspan="${TOTAL_COLS}">▶ ${g.label}</td></tr>`;
+    let subGross=0, subDed=0, subNet=0;
+    let localNum = 1;
+
+    g.ids.forEach(id => {
+      const s = state[id];
+      const emp = empById[id];
+      const gross  = parseFloat(s.gross)||0;
+      const ded    = calcTotalDed(id);
+      const net    = gross - ded;
+      const days   = s.daysWorked || '—';
+
+      const lateAmt = parseFloat(s.lateAmt)||0;
+      const utAmt   = parseFloat(s.utAmt)||0;
+      const lateUtTotal = lateAmt + utAmt;
+
+      const upAmt = parseFloat(s.upAmt)||0;
+
+      const extraDescs = s.extras.filter(x=>x.desc||x.amt);
+      const customCol = extraDescs.length > 0
+        ? extraDescs.map(x=>`${x.desc||'—'}: ${fmt(parseFloat(x.amt)||0)}`).join('<br>')
+        : '—';
+
+      subGross += gross; subDed += ded; subNet += net;
+      grandGross += gross; grandDed += ded; grandNet += net;
+
+      tbody += `
+        <tr>
+          <td>${localNum++}</td>
+          <td class="left"><strong>${emp.name}</strong></td>
+          <td>${days}</td>
+          <td class="num">${lateUtTotal>0?fmt(lateUtTotal):'—'}</td>
+          <td class="num red">${upAmt>0?fmt(upAmt):'—'}</td>
+          <td class="num">${customCol}</td>
+          <td class="num green">${gross>0?fmt(gross):'—'}</td>
+          <td class="num red">${ded>0?'-'+fmt(ded):'—'}</td>
+          <td class="num green">${net>0?fmt(net):'—'}</td>
+        </tr>`;
+    });
+
+    tbody += `
+      <tr class="subtotal-row">
+        <td colspan="6" style="text-align:right">Sub-Total (${g.label})</td>
+        <td class="num">${subGross>0?fmt(subGross):'—'}</td>
+        <td class="num red">${subDed>0?fmt(subDed):'—'}</td>
+        <td class="num green">${subNet>0?fmt(subNet):'—'}</td>
+      </tr>`;
+  });
+
+  tbody += `
+    <tr class="grand-total-row">
+      <td colspan="6" style="text-align:right;letter-spacing:1px">GRAND TOTAL</td>
+      <td class="num">${fmt(grandGross)}</td>
+      <td class="num">${grandDed>0?fmt(grandDed):'—'}</td>
+      <td class="num" style="color:#4ade80">${fmt(grandNet)}</td>
+    </tr>`;
+
+  wrap.innerHTML = `
+    <div class="ps-card">
+      <div class="ps-title">Payroll Summary</div>
+      <div style="text-align:center;padding:10px;font-size:13px;color:#666;border-bottom:1px solid #eee">
+        Pay Period: ${period}
+      </div>
+      <div class="ps-table-wrap">
+        <table class="ps-table">
+          <thead>
+            <tr>
+              <th rowspan="2" class="emp-head">#</th>
+              <th rowspan="2" class="emp-head">Employee</th>
+              <th rowspan="2" class="att-head">Days Worked</th>
+              <th colspan="3" class="ded-head">Deductions</th>
+              <th colspan="3" class="sum-head">Summary</th>
+            </tr>
+            <tr>
+              <th class="ded-head">Late + UT</th>
+              <th class="ded-head">Unpaid Days</th>
+              <th class="ded-head">Custom Ded.</th>
+              <th class="sum-head">Gross Pay</th>
+              <th class="sum-head">Total Ded.</th>
+              <th class="sum-head">Net Pay</th>
+            </tr>
+          </thead>
+          <tbody>${tbody}</tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+// ── SAVE PAYSLIP AS IMAGE ─────────────────────────────────────────────────────
+async function savePayslipAsImage(id, name) {
+  const btn = event.currentTarget;
+  btn.disabled = true;
+  btn.textContent = '⏳ Capturing…';
+
+  const panel = document.getElementById('panel-' + id);
+
+  // Build a deep clone of the panel content
+  const empHeader = panel.querySelector('.emp-header').cloneNode(true);
+  const cards = Array.from(panel.querySelectorAll('.card')).map(c => c.cloneNode(true));
+
+  const wrapper = document.createElement('div');
+  wrapper.style.cssText = `
+    background:#eef0f5; padding:28px; width:580px;
+    font-family:'Segoe UI',Arial,sans-serif;
+    position:fixed; top:-9999px; left:-9999px;
+  `;
+
+  empHeader.style.marginBottom = '18px';
+  wrapper.appendChild(empHeader);
+  cards.forEach(c => wrapper.appendChild(c));
+  document.body.appendChild(wrapper);
+
+  // ── Convert Deduction Breakdown card to clean non-editable display ────────
+  const dedCard = Array.from(wrapper.querySelectorAll('.card')).find(
+    c => c.querySelector('.card-title')?.textContent?.trim() === 'Deduction Breakdown'
+  );
+  if (dedCard) {
+    const s = state[id];
+
+    // Helper: build a clean row — "Label — detail" on left, amount on right
+    // Only renders if there's an amount OR a non-empty detail
+    const makeDedRow = (label, detail, amt) => {
+      const amtNum = parseFloat(amt) || 0;
+      if (!detail && amtNum === 0) return '';
+      const leftText = detail ? `${label} \u2014 ${detail}` : label;
+      const amtText  = amtNum > 0 ? `-${fmt(amtNum)}` : '\u2014';
+      return `
+        <div style="display:flex;justify-content:space-between;align-items:baseline;
+                    padding:9px 0;border-bottom:1px solid #f0f0f5;">
+          <span style="font-size:13px;color:#1a1a2e;">${leftText}</span>
+          <span style="font-size:13px;font-weight:600;color:#dc2626;white-space:nowrap;margin-left:16px;">${amtText}</span>
+        </div>`;
+    };
+
+    let rowsHTML = '';
+    rowsHTML += makeDedRow('Late',        s.lateDetail, s.lateAmt);
+    rowsHTML += makeDedRow('Undertime',   s.utDetail,   s.utAmt);
+    rowsHTML += makeDedRow('Unpaid days', s.upDetail,   s.upAmt);
+    s.extras.forEach(x => {
+      rowsHTML += makeDedRow(x.desc || 'Other', '', x.amt);
+    });
+
+    const totalDed = calcTotalDed(id);
+    const totalRow = `
+      <div style="display:flex;justify-content:space-between;align-items:baseline;
+                  padding-top:14px;margin-top:4px;">
+        <span style="font-size:14px;font-weight:800;color:#1a1a2e;">Total deductions</span>
+        <span style="font-size:14px;font-weight:800;color:#dc2626;">${totalDed > 0 ? '-' + fmt(totalDed) : '\u2014'}</span>
+      </div>`;
+
+    dedCard.innerHTML = `
+      <div class="card-title" style="margin-bottom:12px;font-size:11px;font-weight:700;
+           letter-spacing:1.5px;text-transform:uppercase;color:#888;">
+        Deduction Breakdown
+      </div>
+      ${rowsHTML || '<div style="color:#bbb;font-size:12px;padding:8px 0;">No deductions recorded.</div>'}
+      ${totalRow}
+    `;
+  }
+
+  // Replace every remaining input/textarea in the clone with a styled <span>
+  wrapper.querySelectorAll('input, textarea').forEach(input => {
+    const val = input.value || input.getAttribute('value') || '';
+    const span = document.createElement('span');
+    span.textContent = val || '—';
+    const cs = window.getComputedStyle(input);
+    span.style.cssText = `
+      display: inline-block;
+      font-family: ${cs.fontFamily};
+      font-size: ${cs.fontSize};
+      font-weight: ${cs.fontWeight};
+      color: ${cs.color};
+      background: ${cs.background};
+      border: ${cs.border};
+      border-radius: ${cs.borderRadius};
+      padding: ${cs.padding};
+      width: ${cs.width};
+      box-sizing: border-box;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      vertical-align: middle;
+    `;
+    input.parentNode.replaceChild(span, input);
+  });
+
+  // Fix .val-edit-wrap: remove wrapper positioning so .val-display renders naturally
+  wrapper.querySelectorAll('.val-edit-wrap').forEach(wrap => {
+    const display = wrap.querySelector('.val-display');
+    if (display) {
+      display.style.pointerEvents = 'auto';
+      display.style.position = 'static';
+      display.style.opacity = '1';
+      display.style.borderBottom = 'none';
+    }
+    if (display) wrap.parentNode.replaceChild(display.cloneNode(true), wrap);
+  });
+
+  // Remove the action buttons from the clone
+  wrapper.querySelectorAll('.save-img-btn, .save-db-btn, .add-btn, .del-btn, .deductions-header button').forEach(b => b.remove());
+
+  try {
+    const canvas = await html2canvas(wrapper, {
+      scale: 2,
+      useCORS: true,
+      backgroundColor: '#eef0f5',
+      logging: false,
+    });
+    const link = document.createElement('a');
+    link.download = `payslip_${name.replace(/\s+/g,'_')}.png`;
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+    showToast(`✅ Payslip saved for ${name}`);
+  } catch(e) {
+    showToast('❌ Could not capture image');
+    console.error(e);
+  } finally {
+    document.body.removeChild(wrapper);
+    btn.disabled = false;
+    btn.textContent = '⬇ Save Payslip as Image';
+  }
+}
+
+// ── SAVE SUMMARY TO HISTORY ───────────────────────────────────────────────────
+function saveSummaryToHistory() {
+  const period = document.getElementById('summaryPayPeriod')?.value?.trim() || '(No period set)';
+  const tableWrap = document.getElementById('summaryTableWrap');
+  if (!tableWrap || !tableWrap.innerHTML.trim()) {
+    showToast('⚠️ Refresh the summary first'); return;
+  }
+  const entry = {
+    id: Date.now(),
+    period,
+    savedAt: new Date().toLocaleString('en-PH', {dateStyle:'medium', timeStyle:'short'}),
+    tableHTML: tableWrap.innerHTML,
+  };
+  // Replace if same period already saved
+  const existing = payrollHistory.findIndex(h => h.period === period);
+  if (existing >= 0) { payrollHistory[existing] = entry; }
+  else { payrollHistory.unshift(entry); }
+  showToast(`💾 Saved: ${period}`);
+  renderHistoryPanel();
+}
+
+// ── EXPORT SUMMARY AS IMAGE ───────────────────────────────────────────────────
+async function exportSummaryAsImage(tableHTML, period) {
+  // If called from history, tableHTML and period are passed in; otherwise use current summary
+  const html = tableHTML || document.getElementById('summaryTableWrap')?.innerHTML || '';
+  const per  = period    || document.getElementById('summaryPayPeriod')?.value || 'Summary';
+  if (!html.trim()) { showToast('⚠️ Nothing to export'); return; }
+
+  const wrapper = document.createElement('div');
+  wrapper.style.cssText = `
+    background:#eef0f5; padding:28px;
+    font-family:'Segoe UI',Arial,sans-serif;
+    position:fixed; top:-9999px; left:-9999px;
+    width:1060px;
+  `;
+  wrapper.innerHTML = html;
+  document.body.appendChild(wrapper);
+
+  try {
+    const canvas = await html2canvas(wrapper, {
+      scale: 2, useCORS: true, backgroundColor: '#eef0f5', logging: false,
+    });
+    const link = document.createElement('a');
+    link.download = `payroll_summary_${per.replace(/[\s\/–—]/g,'_')}.png`;
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+    showToast('⬇ Summary exported as image');
+  } catch(e) {
+    showToast('❌ Export failed');
+  } finally {
+    document.body.removeChild(wrapper);
+  }
+}
+
+// ── HISTORY PANEL ─────────────────────────────────────────────────────────────
+function buildHistoryPanel() {
+  const div = document.createElement('div');
+  div.className = 'panel history-panel';
+  div.id = 'panel-history';
+  div.innerHTML = `<div id="historyContent"></div>`;
+  return div;
+}
+
+function renderHistoryPanel() {
+  const wrap = document.getElementById('historyContent');
+  if (!wrap) return;
+  if (payrollHistory.length === 0) {
+    wrap.innerHTML = `<div class="history-empty">📂 No saved summaries yet.<br><small>Go to the Summary tab, fill in data, and click <strong>Save to History</strong>.</small></div>`;
+    return;
+  }
+  wrap.innerHTML = payrollHistory.map((entry, i) => `
+    <div class="history-entry" id="hentry_${entry.id}">
+      <div class="history-entry-header" onclick="toggleHistoryEntry(${entry.id})">
+        <div>
+          <div class="history-entry-title">📋 ${entry.period}</div>
+          <div class="history-entry-meta">Saved ${entry.savedAt}</div>
+        </div>
+        <div class="history-entry-actions" onclick="event.stopPropagation()">
+          <button class="hist-export-btn" onclick="exportSummaryAsImage(payrollHistory.find(h=>h.id===${entry.id}).tableHTML, '${entry.period.replace(/'/g,"\\'")}')">⬇ Export Image</button>
+          <button class="hist-delete-btn" onclick="deleteHistoryEntry(${entry.id})">✕ Delete</button>
+          <span class="hist-chevron">▼</span>
+        </div>
+      </div>
+      <div class="history-entry-body ps-table-wrap" style="padding:16px;">
+        ${entry.tableHTML}
+      </div>
+    </div>
+  `).join('');
+}
+
+function toggleHistoryEntry(id) {
+  const el = document.getElementById('hentry_' + id);
+  if (el) el.classList.toggle('open');
+}
+
+function deleteHistoryEntry(id) {
+  payrollHistory = payrollHistory.filter(h => h.id !== id);
+  renderHistoryPanel();
+  showToast('🗑 Entry deleted');
+}
+
+// ── INIT ──────────────────────────────────────────────────────────────────────
+// init() is called by onAuthStateChanged after successful login — not on page load.
+let _initialized = false;
+function init() {
+  if (_initialized) return;
+  _initialized = true;
+  buildTabs();
+  const app = document.getElementById('app');
+  EMPLOYEES.forEach(emp => app.appendChild(buildPayslipPanel(emp)));
+  app.appendChild(buildSummaryPanel());
+  app.appendChild(buildHistoryPanel());
+  renderSummaryTable();
+}
+</script>
+</body>
+</html>
