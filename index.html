@@ -10,7 +10,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
-import { getFirestore, doc, setDoc, getDocs, collection, query, orderBy }
+import { getFirestore, doc, setDoc, getDoc, getDocs, collection, query, orderBy }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -27,7 +27,7 @@ const auth   = getAuth(fbApp);
 const db     = getFirestore(fbApp);
 
 // ── EXPOSE to global scope so non-module scripts can call them ─────────────────
-window._fb = { auth, db, signInWithEmailAndPassword, signOut, doc, setDoc, getDocs, collection, query, orderBy };
+window._fb = { auth, db, signInWithEmailAndPassword, signOut, doc, setDoc, getDoc, getDocs, collection, query, orderBy };
 
 onAuthStateChanged(auth, user => {
   if (user) {
@@ -725,6 +725,60 @@ onAuthStateChanged(auth, user => {
   }
   .load-modal-close:hover { border-color: #ccc; color: #444; }
   .period-empty { text-align:center; color:#bbb; padding:30px 0; font-size:13px; }
+
+  /* ── MANAGE EMPLOYEES MODAL ── */
+  #manageModal {
+    display: none;
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,.55);
+    z-index: 1000;
+    align-items: center;
+    justify-content: center;
+  }
+  #manageModal.open { display: flex; }
+  .manage-modal-card { max-width: 460px; }
+  .manage-emp-list { max-height: 320px; overflow-y: auto; margin-bottom: 16px; }
+  .manage-emp-row {
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px 6px; border-bottom: 1px solid #f0f0f5;
+  }
+  .manage-emp-row:last-child { border-bottom: none; }
+  .manage-emp-info { flex: 1; min-width: 0; }
+  .manage-emp-name {
+    font-size: 13px; font-weight: 700; color: #1a1a2e;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .manage-emp-name.inactive { color: #bbb; text-decoration: line-through; }
+  .manage-emp-role { font-size: 11px; color: #999; margin-top: 1px; }
+  .manage-del-btn {
+    background: none; border: 1px solid #fca5a5; color: #ef4444; border-radius: 6px;
+    width: 26px; height: 26px; font-size: 13px; cursor: pointer; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center; transition: background .15s;
+  }
+  .manage-del-btn:hover { background: #fef2f2; }
+
+  .manage-toggle { position: relative; display: inline-block; width: 38px; height: 22px; flex-shrink: 0; }
+  .manage-toggle input { opacity: 0; width: 0; height: 0; }
+  .toggle-slider {
+    position: absolute; cursor: pointer; inset: 0; background: #e2e8f0;
+    border-radius: 22px; transition: .2s;
+  }
+  .toggle-slider::before {
+    content: ""; position: absolute; height: 16px; width: 16px; left: 3px; top: 3px;
+    background: #fff; border-radius: 50%; transition: .2s;
+    box-shadow: 0 1px 3px rgba(0,0,0,.25);
+  }
+  .manage-toggle input:checked + .toggle-slider { background: #4ade80; }
+  .manage-toggle input:checked + .toggle-slider::before { transform: translateX(16px); }
+
+  .manage-add-row { display: flex; gap: 8px; margin-bottom: 4px; }
+  .manage-add-row input { flex: 1; }
+  .manage-add-btn {
+    background: #1a1a2e; color: #fff; border: none; border-radius: 8px;
+    padding: 0 16px; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap;
+  }
+  .manage-add-btn:hover { background: #2d3a5a; }
+  .manage-empty { text-align: center; color: #bbb; padding: 20px 0; font-size: 12px; }
 </style>
 </head>
 <body>
@@ -764,6 +818,21 @@ onAuthStateChanged(auth, user => {
     <div class="load-modal-sub">Select a pay period to restore into the payslips.</div>
     <div class="period-list" id="periodList"></div>
     <button class="load-modal-close" onclick="closeLoadModal()">Cancel</button>
+  </div>
+</div>
+
+<!-- MANAGE EMPLOYEES MODAL -->
+<div id="manageModal">
+  <div class="load-modal-card manage-modal-card">
+    <div class="load-modal-title">👥 Manage Employees</div>
+    <div class="load-modal-sub">Switch employees off to hide their payslip tab, or add/remove them entirely. Only active employees appear in tabs and the summary.</div>
+    <div class="manage-emp-list" id="manageEmpList"></div>
+    <div class="manage-add-row">
+      <input type="text" id="newEmpName" placeholder="Full name">
+      <input type="text" id="newEmpRole" placeholder="Role (e.g. Agent)">
+      <button class="manage-add-btn" onclick="addEmployeeFromModal()">+ Add</button>
+    </div>
+    <button class="load-modal-close" onclick="closeManageModal()">Done</button>
   </div>
 </div>
 
@@ -839,6 +908,40 @@ async function saveEmployeeToDb(id, btnEl) {
   } finally {
     btnEl.disabled = false;
     btnEl.textContent = '☁ Save to Database';
+  }
+}
+
+// ── EMPLOYEE ROSTER (persisted to Firestore so it syncs across devices) ───────
+async function loadRosterFromDb() {
+  const { db, doc, getDoc } = window._fb;
+  try {
+    const snap = await getDoc(doc(db, 'config', 'roster'));
+    if (snap.exists()) {
+      const data = snap.data();
+      if (Array.isArray(data.employees) && data.employees.length) {
+        EMPLOYEES = data.employees.map(e => ({
+          id: e.id, name: e.name, role: e.role, active: e.active !== false,
+        }));
+      }
+    } else {
+      // First run: seed the database with the current default roster.
+      await saveRosterToDb();
+    }
+  } catch (e) {
+    console.error('Roster load failed, using local defaults:', e);
+  }
+}
+
+async function saveRosterToDb() {
+  const { db, doc, setDoc } = window._fb;
+  try {
+    await setDoc(doc(db, 'config', 'roster'), {
+      employees: EMPLOYEES,
+      updatedAt: new Date().toISOString(),
+    });
+  } catch (e) {
+    showToast('❌ Could not save roster: ' + e.message);
+    console.error(e);
   }
 }
 
@@ -918,8 +1021,8 @@ async function loadPeriod(periodKey) {
       state[id].extras     = Array.isArray(data.extras) ? data.extras : [];
       loadedCount++;
     });
-    // Re-render all panels
-    EMPLOYEES.forEach(emp => {
+    // Re-render all currently-visible panels
+    activeEmployees().forEach(emp => {
       const panel = document.getElementById('panel-' + emp.id);
       if (panel) panel.innerHTML = renderPayslip(emp);
     });
@@ -936,38 +1039,131 @@ function closeLoadModal() {
   document.getElementById('loadModal').classList.remove('open');
 }
 
+// ── MANAGE EMPLOYEES MODAL ─────────────────────────────────────────────────────
+function openManageModal() {
+  renderManageList();
+  document.getElementById('manageModal').classList.add('open');
+}
+
+function closeManageModal() {
+  document.getElementById('manageModal').classList.remove('open');
+}
+
+function renderManageList() {
+  const wrap = document.getElementById('manageEmpList');
+  if (!wrap) return;
+  if (EMPLOYEES.length === 0) {
+    wrap.innerHTML = '<div class="manage-empty">No employees yet. Add one below.</div>';
+    return;
+  }
+  wrap.innerHTML = EMPLOYEES.map(e => `
+    <div class="manage-emp-row">
+      <label class="manage-toggle" title="${e.active !== false ? 'Active — click to deactivate' : 'Inactive — click to activate'}">
+        <input type="checkbox" ${e.active !== false ? 'checked' : ''}
+          onchange="toggleEmployeeActive('${e.id}', this.checked)">
+        <span class="toggle-slider"></span>
+      </label>
+      <div class="manage-emp-info">
+        <div class="manage-emp-name${e.active === false ? ' inactive' : ''}">${e.name}</div>
+        <div class="manage-emp-role">${e.role}</div>
+      </div>
+      <button class="manage-del-btn" title="Remove employee"
+        onclick="removeEmployee('${e.id}', '${e.name.replace(/'/g, "\\'")}')">✕</button>
+    </div>
+  `).join('');
+}
+
+async function toggleEmployeeActive(id, checked) {
+  const emp = EMPLOYEES.find(e => e.id === id);
+  if (!emp) return;
+  emp.active = checked;
+  await saveRosterToDb();
+  renderManageList();
+  rebuildEverything();
+  showToast(`${checked ? '✅ Activated' : '⏸ Deactivated'} ${emp.name}`);
+}
+
+async function addEmployeeFromModal() {
+  const nameEl = document.getElementById('newEmpName');
+  const roleEl = document.getElementById('newEmpRole');
+  const name = nameEl.value.trim();
+  const role = roleEl.value.trim() || 'Team';
+  if (!name) { showToast('⚠️ Enter a name first'); return; }
+
+  let id = slugify(name);
+  const baseId = id;
+  let suffix = 1;
+  while (EMPLOYEES.some(e => e.id === id)) { id = `${baseId}_${++suffix}`; }
+
+  EMPLOYEES.push({ id, name, role, active: true });
+  ensureStateEntries();
+  nameEl.value = '';
+  roleEl.value = '';
+
+  await saveRosterToDb();
+  renderManageList();
+  rebuildEverything();
+  switchTab(id);
+  showToast(`✅ Added ${name}`);
+}
+
+async function removeEmployee(id, name) {
+  if (!confirm(`Remove ${name}? Their payslip tab will disappear. Any payroll history already saved to the database is unaffected.`)) return;
+  EMPLOYEES = EMPLOYEES.filter(e => e.id !== id);
+  delete state[id];
+  await saveRosterToDb();
+  renderManageList();
+  rebuildEverything();
+  showToast(`🗑 Removed ${name}`);
+}
+
 // ── DATA ──────────────────────────────────────────────────────────────────────
-const EMPLOYEES = [
-  { id: 'aisiah',   name: 'Aisiah Vance',    role: 'Supervisor' },
-  { id: 'lauren',   name: 'Lauren Reed',     role: 'Supervisor' },
-  { id: 'karen',    name: 'Karen',           role: 'Productions Team' },
-  { id: 'pat',      name: 'Pat Crespo',      role: 'Productions Team' },
-  { id: 'kean',     name: 'Kean',            role: 'Productions Team' },
-  { id: 'kris',     name: 'Kris Johnson',    role: 'Agent' },
-  { id: 'kim',      name: 'Kim Anderson',    role: 'Agent' },
-  { id: 'margaret', name: 'Margaret Bogan',  role: 'Agent' },
-  { id: 'shey',     name: 'Shey Morgan',     role: 'Agent' },
-  { id: 'anita',    name: 'Anita Watson',    role: 'Agent' },
-  { id: 'ivy',      name: 'Ivy Taylor',      role: 'Agent' },
-  { id: 'emma',     name: 'Emma Green',      role: 'Agent' },
-  { id: 'kheyla',   name: 'Kheyla Jones',    role: 'Agent' },
-  { id: 'amy',      name: 'Amy Jones',       role: 'Agent' },
+// `active: false` hides an employee's tab and excludes them from the summary,
+// without deleting their historical data. Roster (including add/remove/active
+// changes) is persisted to Firestore at config/roster so it syncs everywhere.
+let EMPLOYEES = [
+  { id: 'aisiah',   name: 'Aisiah Vance',    role: 'Supervisor',        active: true },
+  { id: 'lauren',   name: 'Lauren Reed',     role: 'Supervisor',        active: true },
+  { id: 'karen',    name: 'Karen',           role: 'Productions Team', active: true },
+  { id: 'pat',      name: 'Pat Crespo',      role: 'Productions Team', active: true },
+  { id: 'kean',     name: 'Kean',            role: 'Productions Team', active: true },
+  { id: 'kris',     name: 'Kris Johnson',    role: 'Agent',             active: true },
+  { id: 'kim',      name: 'Kim Anderson',    role: 'Agent',             active: true },
+  { id: 'margaret', name: 'Margaret Bogan',  role: 'Agent',             active: true },
+  { id: 'shey',     name: 'Shey Morgan',     role: 'Agent',             active: true },
+  { id: 'anita',    name: 'Anita Watson',    role: 'Agent',             active: true },
+  { id: 'ivy',      name: 'Ivy Taylor',      role: 'Agent',             active: true },
+  { id: 'emma',     name: 'Emma Green',      role: 'Agent',             active: true },
+  { id: 'kheyla',   name: 'Kheyla Jones',    role: 'Agent',             active: true },
+  { id: 'amy',      name: 'Amy Jones',       role: 'Agent',             active: true },
 ];
+
+function activeEmployees() { return EMPLOYEES.filter(e => e.active !== false); }
+
+function slugify(str) {
+  const base = str.toLowerCase().trim().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+  return base || ('emp_' + Date.now());
+}
 
 // Per-employee state
 const state = {};
-EMPLOYEES.forEach(e => {
-  state[e.id] = {
-    payPeriod: '',
-    gross: '',
-    daysWorked: '',
-    lateDetail: '', lateAmt: '',
-    utDetail: '',   utAmt: '',
-    upDetail: '',   upAmt: '',
-    extras: [],  // [{desc, amt}]
-    imgDataUrl: null,
-  };
-});
+function ensureStateEntries() {
+  EMPLOYEES.forEach(e => {
+    if (!state[e.id]) {
+      state[e.id] = {
+        payPeriod: '',
+        gross: '',
+        daysWorked: '',
+        lateDetail: '', lateAmt: '',
+        utDetail: '',   utAmt: '',
+        upDetail: '',   upAmt: '',
+        extras: [],  // [{desc, amt}]
+        imgDataUrl: null,
+      };
+    }
+  });
+}
+ensureStateEntries();
 
 let summaryPayPeriod = '';
 let payrollHistory = []; // [{id, period, savedAt, tableHTML}]
@@ -1004,9 +1200,9 @@ function calcNetPay(id) {
 function buildTabs() {
   const bar = document.getElementById('tabBar');
   bar.innerHTML = '';
-  EMPLOYEES.forEach((e,i) => {
+  activeEmployees().forEach((e) => {
     const btn = document.createElement('button');
-    btn.className = 'tab-btn' + (i===0?' active':'');
+    btn.className = 'tab-btn';
     btn.textContent = e.name.split(' ')[0];
     btn.title = e.name;
     btn.dataset.tab = e.id;
@@ -1034,6 +1230,13 @@ function buildTabs() {
   loadBtn.title = 'Load a saved pay period from the database';
   loadBtn.onclick = () => openLoadModal();
   bar.appendChild(loadBtn);
+  // Manage Employees button
+  const manageBtn = document.createElement('button');
+  manageBtn.className = 'tab-btn';
+  manageBtn.textContent = '👥 Manage';
+  manageBtn.title = 'Add, remove, or activate/deactivate employees';
+  manageBtn.onclick = () => openManageModal();
+  bar.appendChild(manageBtn);
   // Logout button
   const logoutBtn = document.createElement('button');
   logoutBtn.className = 'logout-btn';
@@ -1047,10 +1250,31 @@ function switchTab(id) {
   document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id==='panel-'+id));
 }
 
+// Rebuilds tabs + payslip panels from the current EMPLOYEES roster. Call this
+// whenever employees are added, removed, or toggled active/inactive.
+function rebuildEverything() {
+  const wasActiveTab = document.querySelector('.tab-btn.active')?.dataset.tab;
+  buildTabs();
+  const psWrap = document.getElementById('payslipPanels');
+  psWrap.innerHTML = '';
+  activeEmployees().forEach(emp => psWrap.appendChild(buildPayslipPanel(emp)));
+  renderSummaryTable();
+
+  const active = activeEmployees();
+  const stillThere = active.some(e => e.id === wasActiveTab);
+  if (stillThere) {
+    switchTab(wasActiveTab);
+  } else if (active.length) {
+    switchTab(active[0].id);
+  } else {
+    switchTab('summary');
+  }
+}
+
 // ── PAYSLIP PANEL ─────────────────────────────────────────────────────────────
 function buildPayslipPanel(emp) {
   const div = document.createElement('div');
-  div.className = 'panel' + (EMPLOYEES[0].id===emp.id?' active':'');
+  div.className = 'panel';
   div.id = 'panel-' + emp.id;
   div.innerHTML = renderPayslip(emp);
   return div;
@@ -1297,11 +1521,15 @@ function renderSummaryTable() {
 
   const period = document.getElementById('summaryPayPeriod')?.value || summaryPayPeriod || '—';
 
-  const groups = [
-    { label: 'Supervisors',      ids: ['aisiah','lauren'] },
-    { label: 'Productions Team', ids: ['karen','pat','kean'] },
-    { label: 'Agents',           ids: ['kris','kim','margaret','shey','anita','ivy','emma','kheyla','amy'] },
-  ];
+  // Group active employees by role, in the order roles first appear in the roster.
+  const active = activeEmployees();
+  const roleOrder = [];
+  active.forEach(e => { if (!roleOrder.includes(e.role)) roleOrder.push(e.role); });
+  const pluralize = role => (/s$/i.test(role) || /team/i.test(role)) ? role : role + 's';
+  const groups = roleOrder.map(role => ({
+    label: pluralize(role),
+    ids: active.filter(e => e.role === role).map(e => e.id),
+  }));
 
   // colspan: # + Employee + Days + 3 ded + 3 sum = 9 total data cols, but # and Employee are always there
   // Layout: # | Employee | Days Worked | Late+UT | Unpaid Days | Custom Ded. | Gross Pay | Total Ded. | Net Pay
@@ -1309,7 +1537,7 @@ function renderSummaryTable() {
 
   let grandGross = 0, grandDed = 0, grandNet = 0;
   const empById = {};
-  EMPLOYEES.forEach(e => empById[e.id] = e);
+  active.forEach(e => empById[e.id] = e);
 
   let tbody = '';
 
@@ -1363,13 +1591,18 @@ function renderSummaryTable() {
       </tr>`;
   });
 
-  tbody += `
-    <tr class="grand-total-row">
-      <td colspan="6" style="text-align:right;letter-spacing:1px">GRAND TOTAL</td>
-      <td class="num">${fmt(grandGross)}</td>
-      <td class="num">${grandDed>0?fmt(grandDed):'—'}</td>
-      <td class="num" style="color:#4ade80">${fmt(grandNet)}</td>
-    </tr>`;
+  if (groups.length === 0) {
+    tbody = `<tr><td colspan="${TOTAL_COLS}" style="text-align:center;color:#bbb;padding:24px 0;">
+      No active employees. Use 👥 Manage to activate or add employees.</td></tr>`;
+  } else {
+    tbody += `
+      <tr class="grand-total-row">
+        <td colspan="6" style="text-align:right;letter-spacing:1px">GRAND TOTAL</td>
+        <td class="num">${fmt(grandGross)}</td>
+        <td class="num">${grandDed>0?fmt(grandDed):'—'}</td>
+        <td class="num" style="color:#4ade80">${fmt(grandNet)}</td>
+      </tr>`;
+  }
 
   wrap.innerHTML = `
     <div class="ps-card">
@@ -1642,15 +1875,21 @@ function deleteHistoryEntry(id) {
 // ── INIT ──────────────────────────────────────────────────────────────────────
 // init() is called by onAuthStateChanged after successful login — not on page load.
 let _initialized = false;
-function init() {
+async function init() {
   if (_initialized) return;
   _initialized = true;
-  buildTabs();
+
+  await loadRosterFromDb();
+  ensureStateEntries();
+
   const app = document.getElementById('app');
-  EMPLOYEES.forEach(emp => app.appendChild(buildPayslipPanel(emp)));
+  const psWrap = document.createElement('div');
+  psWrap.id = 'payslipPanels';
+  app.appendChild(psWrap);
   app.appendChild(buildSummaryPanel());
   app.appendChild(buildHistoryPanel());
-  renderSummaryTable();
+
+  rebuildEverything();
 }
 </script>
 </body>
